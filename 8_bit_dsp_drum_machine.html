@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSP-8 // 8-Bit Mono 22050Hz Drum Machine</title>
+    <!-- Tailwind CSS for layout and responsive design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: JetBrains Mono & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom Retro-Industrial Hardware Styling */
+        :root {
+            --accent: #f59e0b;
+            --accent-glow: rgba(245, 158, 11, 0.4);
+            --bg-panel: #18181b;
+            --bg-chassis: #09090b;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-chassis);
+            color: #f4f4f5;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Range Sliders */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            background: #27272a;
+            height: 6px;
+            border-radius: 3px;
+            border: 1px solid #3f3f46;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -6px;
+            background-color: #f59e0b;
+            height: 16px;
+            width: 10px;
+            border-radius: 2px;
+            box-shadow: 0 0 8px var(--accent-glow);
+            border: 1px solid #fef3c7;
+        }
+
+        /* LED Indicator Animation */
+        .led-active {
+            background-color: #f59e0b !important;
+            box-shadow: 0 0 10px #f59e0b, 0 0 20px rgba(245, 158, 11, 0.6);
+        }
+
+        /* Step Button Styles */
+        .step-btn {
+            transition: transform 0.08s ease, background-color 0.1s ease;
+        }
+        .step-btn:active {
+            transform: scale(0.92);
+        }
+        .step-btn.current-step {
+            outline: 2px solid #f59e0b;
+            outline-offset: 1px;
+        }
+
+        /* Scanline effect for waveform screen */
+        .crt-screen {
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 4px, 6px 100%;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+        }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #18181b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3f3f46;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 lg:p-6">
+
+    <!-- Main Hardware Chassis -->
+    <div class="w-full max-w-6xl bg-zinc-900 border border-zinc-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+        
+        <!-- Top Header / Transport Bar -->
+        <header class="bg-zinc-950 border-b border-zinc-800 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-3 h-3 rounded-full bg-amber-500 shadow-[0_0_10px_#f59e0b]"></div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-wider text-zinc-100 leading-none">
+                        DSP-8 <span class="text-amber-500 font-mono-tech text-sm font-normal">// 8-BIT 22050Hz</span>
+                    </h1>
+                    <p class="text-[10px] sm:text-xs font-mono-tech text-zinc-500 mt-0.5">MONO SAMPLER &amp; MORPHING DRUM MACHINE</p>
+                </div>
+            </div>
+
+            <!-- Transport Controls -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- BPM Control -->
+                <div class="flex items-center bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 gap-2">
+                    <span class="text-[10px] font-mono-tech text-zinc-400">BPM</span>
+                    <input type="number" id="bpmInput" value="120" min="40" max="240" 
+                        class="w-12 bg-transparent text-amber-400 font-mono-tech text-sm font-bold text-center focus:outline-none">
+                </div>
+
+                <!-- Swing Control -->
+                <div class="hidden sm:flex items-center bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 gap-2">
+                    <span class="text-[10px] font-mono-tech text-zinc-400">SWING</span>
+                    <input type="range" id="swingSlider" min="0" max="0.5" step="0.01" value="0" class="w-16">
+                </div>
+
+                <!-- Play/Stop Button -->
+                <button id="playBtn" class="px-4 py-2 rounded-lg font-mono-tech text-xs font-bold tracking-wider bg-amber-500 hover:bg-amber-400 text-zinc-950 shadow-lg shadow-amber-500/20 active:scale-95 transition flex items-center gap-1.5">
+                    <svg id="playIcon" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <span id="playText">PLAY</span>
+                </button>
+
+                <!-- Utility Buttons -->
+                <button id="randomBtn" class="px-3 py-2 rounded-lg font-mono-tech text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 active:scale-95 transition">
+                    RND
+                </button>
+                <button id="clearBtn" class="px-3 py-2 rounded-lg font-mono-tech text-xs bg-zinc-800 hover:bg-red-950/60 hover:text-red-400 text-zinc-400 border border-zinc-700 active:scale-95 transition">
+                    CLR
+                </button>
+            </div>
+        </header>
+
+        <!-- Upper Section: Waveform Display & Morphing DSP Rack -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 border-b border-zinc-800">
+            
+            <!-- Sample Analyzer & Waveform Display -->
+            <div class="lg:col-span-5 p-4 bg-zinc-950/60 border-b lg:border-b-0 lg:border-r border-zinc-800 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-mono-tech text-zinc-400 uppercase">Selected:</span>
+                        <span id="selectedTrackName" class="text-xs font-mono-tech font-bold text-amber-400 px-2 py-0.5 bg-amber-500/10 rounded border border-amber-500/30">01 KICK</span>
+                    </div>
+                    <label class="cursor-pointer px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] font-mono-tech text-zinc-200 border border-zinc-600 transition flex items-center gap-1.5">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        LOAD AUDIO
+                        <input type="file" id="fileUpload" accept="audio/*" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Canvas Waveform -->
+                <div class="relative w-full h-28 sm:h-32 bg-black rounded-lg border border-zinc-700 overflow-hidden crt-screen" id="dropZone">
+                    <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+                    <div class="absolute bottom-1.5 left-2 right-2 flex justify-between pointer-events-none text-[9px] font-mono-tech text-amber-500/70">
+                        <span id="sampleInfo">MONO // 8-BIT // 22050Hz</span>
+                        <span>DROP WAV/MP3 TO CONVERT</span>
+                    </div>
+                </div>
+
+                <!-- Track-level Controls -->
+                <div class="grid grid-cols-3 gap-3 pt-1">
+                    <div class="flex flex-col gap-1">
+                        <div class="flex justify-between text-[10px] font-mono-tech text-zinc-400">
+                            <span>PITCH</span>
+                            <span id="pitchVal" class="text-amber-400">1.0x</span>
+                        </div>
+                        <input type="range" id="trackPitch" min="0.25" max="2.5" step="0.05" value="1.0">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <div class="flex justify-between text-[10px] font-mono-tech text-zinc-400">
+                            <span>DECAY</span>
+                            <span id="decayVal" class="text-amber-400">100%</span>
+                        </div>
+                        <input type="range" id="trackDecay" min="0.05" max="1.0" step="0.01" value="1.0">
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <div class="flex justify-between text-[10px] font-mono-tech text-zinc-400">
+                            <span>VOL</span>
+                            <span id="volVal" class="text-amber-400">85%</span>
+                        </div>
+                        <input type="range" id="trackVol" min="0" max="1.2" step="0.01" value="0.85">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Global DSP Morphing & Transforming FX Rack -->
+            <div class="lg:col-span-7 p-4 bg-zinc-900/90 flex flex-col justify-between gap-4">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+                    <h2 class="text-xs font-mono-tech font-bold tracking-widest text-zinc-300 uppercase">DSP Morphing &amp; Transform Rack</h2>
+                    <button id="exportWavBtn" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/40 text-[10px] font-mono-tech font-bold transition">
+                        EXPORT 8-BIT WAV
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <!-- Bitcrusher -->
+                    <div class="bg-zinc-950/70 p-3 rounded-xl border border-zinc-800 flex flex-col gap-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-mono-tech font-bold text-amber-500">BITCRUSH</span>
+                            <span id="bitsVal" class="text-[10px] font-mono-tech text-zinc-300">8-bit</span>
+                        </div>
+                        <input type="range" id="bitDepthSlider" min="2" max="8" step="1" value="8">
+                        <span class="text-[9px] text-zinc-500">Dynamic quantization</span>
+                    </div>
+
+                    <!-- Sample Rate Morph -->
+                    <div class="bg-zinc-950/70 p-3 rounded-xl border border-zinc-800 flex flex-col gap-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-mono-tech font-bold text-amber-500">DOWNSAMPLE</span>
+                            <span id="srVal" class="text-[10px] font-mono-tech text-zinc-300">22kHz</span>
+                        </div>
+                        <input type="range" id="srReduceSlider" min="1" max="16" step="1" value="1">
+                        <span class="text-[9px] text-zinc-500">Aliasing morph factor</span>
+                    </div>
+
+                    <!-- Wavefolder / Distortion -->
+                    <div class="bg-zinc-950/70 p-3 rounded-xl border border-zinc-800 flex flex-col gap-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-mono-tech font-bold text-amber-500">DRIVE/FOLD</span>
+                            <span id="driveVal" class="text-[10px] font-mono-tech text-zinc-300">0%</span>
+                        </div>
+                        <input type="range" id="driveSlider" min="0" max="100" step="1" value="0">
+                        <span class="text-[9px] text-zinc-500">Harmonic saturation</span>
+                    </div>
+
+                    <!-- Master Filter -->
+                    <div class="bg-zinc-950/70 p-3 rounded-xl border border-zinc-800 flex flex-col gap-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] font-mono-tech font-bold text-amber-500">LOWPASS</span>
+                            <span id="filterVal" class="text-[10px] font-mono-tech text-zinc-300">11kHz</span>
+                        </div>
+                        <input type="range" id="filterSlider" min="300" max="11025" step="50" value="11025">
+                        <span class="text-[9px] text-zinc-500">Resonant cutoff</span>
+                    </div>
+                </div>
+
+                <!-- Special Transform Toggles -->
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button id="reverseToggle" class="px-3 py-1.5 rounded-lg text-[10px] font-mono-tech font-bold border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-zinc-100 transition">
+                        REV: OFF
+                    </button>
+                    <button id="glitchToggle" class="px-3 py-1.5 rounded-lg text-[10px] font-mono-tech font-bold border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-zinc-100 transition">
+                        STUTTER: OFF
+                    </button>
+                    <button id="morphPitchToggle" class="px-3 py-1.5 rounded-lg text-[10px] font-mono-tech font-bold border border-zinc-700 bg-zinc-800 text-zinc-400 hover:text-zinc-100 transition">
+                        PITCH DROP: OFF
+                    </button>
+                    <span class="ml-auto text-[10px] font-mono-tech text-zinc-500 hidden sm:inline">
+                        TIP: Drag &amp; drop any audio file onto the waveform screen
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lower Section: 16-Step Sequencer Grid -->
+        <div class="p-3 sm:p-4 overflow-x-auto">
+            <div class="min-w-[680px] flex flex-col gap-1.5" id="sequencerGrid">
+                <!-- Step Number Header -->
+                <div class="flex items-center gap-1.5 mb-1">
+                    <div class="w-32 shrink-0 text-[10px] font-mono-tech text-zinc-500 pl-2">TRACK / PAD</div>
+                    <div class="flex-1 grid grid-cols-16 gap-1" id="stepNumbers"></div>
+                </div>
+                <!-- Tracks injected via JS -->
+            </div>
+        </div>
+
+        <!-- Status Footer -->
+        <footer class="bg-zinc-950 border-t border-zinc-800 px-4 py-2 flex flex-wrap justify-between items-center text-[10px] font-mono-tech text-zinc-500">
+            <span id="statusMsg">READY // AUDIO ENGINE STANDBY (CLICK PLAY OR PAD)</span>
+            <span>TARGET FORMAT: PCM 8-BIT UNSIGNED MONO @ 22050Hz</span>
+        </footer>
+    </div>
+
+    <script>
+        /**
+         * DSP-8: 8-Bit Mono 22050Hz Drum Machine & Sample Converter
+         * All audio processing is done in pure Web Audio API with custom DSP routines
+         * for resampling to 22050Hz, downmixing to Mono, and 8-bit quantization.
+         */
+
+        const TARGET_SR = 22050;
+        const NUM_STEPS = 16;
+        const TRACK_NAMES = ['01 KICK', '02 SNARE', '03 CLAP', '04 CH HAT', '05 OH HAT', '06 LO TOM', '07 PERC', '08 ZAP FX'];
+
+        // Application State
+        let audioCtx = null;
+        let masterFilter = null;
+        let driveNode = null;
+        let masterGain = null;
+
+        let isPlaying = false;
+        let currentStep = 0;
+        let nextNoteTime = 0.0;
+        let timerID = null;
+
+        let selectedTrack = 0;
+        let bpm = 120;
+        let swing = 0;
+
+        // Global DSP Parameters
+        let dsp = {
+            bits: 8,
+            srReduce: 1,
+            drive: 0,
+            filterFreq: 11025,
+            reverse: false,
+            stutter: false,
+            pitchDrop: false
+        };
+
+        // Track Data Structure
+        let tracks = TRACK_NAMES.map((name, i) => ({
+            id: i,
+            name: name,
+            steps: new Array(NUM_STEPS).fill(false),
+            muted: false,
+            pitch: 1.0,
+            decay: 1.0,
+            volume: 0.85,
+            rawSamples: null,   // Float32Array at 22050Hz Mono, quantized to 8-bit
+            audioBuffer: null   // Web AudioBuffer for playback
+        }));
+
+        // Default Groove Pattern
+        tracks[0].steps = [true, false, false, false, true, false, false, false, true, false, false, false, true, false, true, false];
+        tracks[1].steps = [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false];
+        tracks[3].steps = [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, true];
+        tracks[4].steps = [false, false, true, false, false, false, false, false, false, false, true, false, false, false, false, false];
+        tracks[6].steps = [false, false, false, true, false, false, true, false, false, false, false, true, false, false, false, false];
+
+        /**
+         * Initialize Web Audio Context and Master DSP Chain
+         */
+        function initAudio() {
+            if (audioCtx) {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                return;
+            }
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+
+            // Master Filter (Lowpass)
+            masterFilter = audioCtx.createBiquadFilter();
+            masterFilter.type = 'lowpass';
+            masterFilter.frequency.value = dsp.filterFreq;
+            masterFilter.Q.value = 1.5;
+
+            // WaveShaper for Drive / Wavefold distortion
+            driveNode = audioCtx.createWaveShaper();
+            driveNode.curve = makeDistortionCurve(dsp.drive);
+
+            // Master Gain
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.85;
+
+            // Chain: Source -> Drive -> Filter -> Master Gain -> Out
+            driveNode.connect(masterFilter);
+            masterFilter.connect(masterGain);
+            masterGain.connect(audioCtx.destination);
+
+            // Synthesize built-in 8-bit 22050Hz Mono drum kit
+            generateDefaultKit();
+            drawWaveform(selectedTrack);
+            updateStatus('ENGINE ONLINE // 8-BIT 22050Hz MONO ACTIVE');
+        }
+
+        /**
+         * Distortion Curve Generator
+         */
+        function makeDistortionCurve(amount) {
+            const k = amount * 2;
+            const n_samples = 44100;
+            const curve = new Float32Array(n_samples);
+            for (let i = 0; i < n_samples; ++i) {
+                const x = (i * 2) / n_samples - 1;
+                if (k === 0) {
+                    curve[i] = x;
+                } else {
+                    curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+                }
+            }
+            return curve;
+        }
+
+        /**
+         * Convert Float32Array samples to true 8-bit quantization (256 discrete levels)
+         */
+        function quantize8Bit(samples, bits = 8, srReduce = 1) {
+            const out = new Float32Array(samples.length);
+            const steps = Math.pow(2, bits) - 1;
+            let lastVal = 0;
+            for (let i = 0; i < samples.length; i++) {
+                if (i % srReduce === 0) {
+                    // Clamp to -1..1 and quantize
+                    const clamped = Math.max(-1, Math.min(1, samples[i]));
+                    lastVal = Math.round(((clamped + 1) / 2) * steps) / steps * 2 - 1;
+                }
+                out[i] = lastVal;
+            }
+            return out;
+        }
+
+        /**
+         * Resample & Mixdown any decoded AudioBuffer to MONO, 22050Hz, 8-BIT
+         */
+        function convertToMono8Bit22050(audioBuffer) {
+            const numChannels = audioBuffer.numberOfChannels;
+            const origSR = audioBuffer.sampleRate;
+            const origLen = audioBuffer.length;
+
+            // 1. Mixdown to Mono
+            const mono = new Float32Array(origLen);
+            for (let c = 0; c < numChannels; c++) {
+                const chanData = audioBuffer.getChannelData(c);
+                for (let i = 0; i < origLen; i++) {
+                    mono[i] += chanData[i] / numChannels;
+                }
+            }
+
+            // 2. Resample to 22050Hz (Linear Interpolation)
+            const ratio = origSR / TARGET_SR;
+            const newLen = Math.floor(origLen / ratio);
+            const resampled = new Float32Array(newLen);
+            for (let i = 0; i < newLen; i++) {
+                const pos = i * ratio;
+                const idx = Math.floor(pos);
+                const frac = pos - idx;
+                const s0 = mono[idx] || 0;
+                const s1 = mono[idx + 1] || s0;
+                resampled[i] = s0 + (s1 - s0) * frac;
+            }
+
+            // 3. Quantize to 8-bit
+            return quantize8Bit(resampled, 8, 1);
+        }
+
+        /**
+         * Create a Web AudioBuffer from a Float32Array at 22050Hz
+         */
+        function createBufferFromSamples(samples) {
+            const buffer = audioCtx.createBuffer(1, samples.length, TARGET_SR);
+            buffer.getChannelData(0).set(samples);
+            return buffer;
+        }
+
+        /**
+         * Built-in Retro Drum Synthesizer (all generated at 22050Hz Mono 8-bit)
+         */
+        function generateDefaultKit() {
+            const sr = TARGET_SR;
+
+            // 01 Kick
+            tracks[0].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.35) }, (_, i) => {
+                const t = i / sr;
+                const freq = 140 * Math.exp(-t * 24) + 38;
+                return Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 9);
+            }));
+
+            // 02 Snare
+            tracks[1].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.25) }, (_, i) => {
+                const t = i / sr;
+                const tone = Math.sin(2 * Math.PI * 185 * t) * Math.exp(-t * 20);
+                const noise = (Math.random() * 2 - 1) * Math.exp(-t * 14);
+                return (tone * 0.5 + noise * 0.7);
+            }));
+
+            // 03 Clap
+            tracks[2].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.28) }, (_, i) => {
+                const t = i / sr;
+                const env = (t < 0.03 ? Math.sin(t * 400) * 0.5 + 0.5 : 1) * Math.exp(-t * 16);
+                return (Math.random() * 2 - 1) * env * 0.85;
+            }));
+
+            // 04 Closed Hat
+            tracks[3].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.09) }, (_, i) => {
+                const t = i / sr;
+                return (Math.random() * 2 - 1) * Math.exp(-t * 45) * 0.65;
+            }));
+
+            // 05 Open Hat
+            tracks[4].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.32) }, (_, i) => {
+                const t = i / sr;
+                return (Math.random() * 2 - 1) * Math.exp(-t * 10) * 0.6;
+            }));
+
+            // 06 Low Tom
+            tracks[5].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.3) }, (_, i) => {
+                const t = i / sr;
+                const freq = 110 * Math.exp(-t * 10) + 55;
+                return Math.sin(2 * Math.PI * freq * t) * Math.exp(-t * 8);
+            }));
+
+            // 07 Perc (Metallic FM)
+            tracks[6].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.16) }, (_, i) => {
+                const t = i / sr;
+                const mod = Math.sin(2 * Math.PI * 520 * t) * 4;
+                return Math.sin(2 * Math.PI * 340 * t + mod) * Math.exp(-t * 22) * 0.7;
+            }));
+
+            // 08 Zap FX
+            tracks[7].rawSamples = quantize8Bit(Float32Array.from({ length: Math.floor(sr * 0.25) }, (_, i) => {
+                const t = i / sr;
+                const freq = 1200 * Math.exp(-t * 18) + 80;
+                return (Math.sin(2 * Math.PI * freq * t) > 0 ? 0.6 : -0.6) * Math.exp(-t * 11);
+            }));
+
+            tracks.forEach(t => {
+                t.audioBuffer = createBufferFromSamples(t.rawSamples);
+            });
+        }
+
+        /**
+         * Trigger a single drum track with current DSP morph settings
+         */
+        function triggerTrack(trackIndex, time) {
+            if (!audioCtx) initAudio();
+            const track = tracks[trackIndex];
+            if (!track || track.muted || !track.rawSamples) return;
+
+            // Apply live DSP morphing (bitcrush, downsample, reverse)
+            let samples = track.rawSamples;
+            if (dsp.reverse) {
+                samples = Float32Array.from(samples).reverse();
+            }
+            if (dsp.bits < 8 || dsp.srReduce > 1) {
+                samples = quantize8Bit(samples, dsp.bits, dsp.srReduce);
+            }
+
+            const buffer = createBufferFromSamples(samples);
+            const source = audioCtx.createBufferSource();
+            source.buffer = buffer;
+
+            // Pitch & Pitch Drop Transform
+            const baseRate = track.pitch;
+            source.playbackRate.setValueAtTime(baseRate, time);
+            if (dsp.pitchDrop) {
+                source.playbackRate.exponentialRampToValueAtTime(Math.max(0.1, baseRate * 0.3), time + 0.18);
+            }
+
+            // Decay Envelope & Volume
+            const env = audioCtx.createGain();
+            env.gain.setValueAtTime(track.volume, time);
+            const decayTime = Math.max(0.03, (buffer.duration / baseRate) * track.decay);
+            env.gain.exponentialRampToValueAtTime(0.001, time + decayTime);
+
+            source.connect(env);
+            env.connect(driveNode);
+
+            source.start(time);
+            source.stop(time + decayTime + 0.02);
+
+            // Stutter Effect (re-trigger micro-hit)
+            if (dsp.stutter && Math.random() > 0.35) {
+                const s2 = audioCtx.createBufferSource();
+                s2.buffer = buffer;
+                s2.playbackRate.value = baseRate * 1.15;
+                const e2 = audioCtx.createGain();
+                e2.gain.setValueAtTime(track.volume * 0.6, time + 0.06);
+                e2.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
+                s2.connect(e2);
+                e2.connect(driveNode);
+                s2.start(time + 0.06);
+                s2.stop(time + 0.15);
+            }
+        }
+
+        /**
+         * Sequencer Scheduler Loop
+         */
+        function scheduleNote(step, time) {
+            for (let i = 0; i < tracks.length; i++) {
+                if (tracks[i].steps[step]) {
+                    triggerTrack(i, time);
+                }
+            }
+            // Schedule UI highlight
+            const delay = Math.max(0, (time - audioCtx.currentTime) * 1000);
+            setTimeout(() => {
+                highlightStep(step);
+            }, delay);
+        }
+
+        function scheduler() {
+            const secondsPerBeat = 60.0 / bpm;
+            const sixteenth = secondsPerBeat * 0.25;
+
+            while (nextNoteTime < audioCtx.currentTime + 0.1) {
+                const isOdd = currentStep % 2 === 1;
+                const swingOffset = isOdd ? sixteenth * swing : 0;
+                scheduleNote(currentStep, nextNoteTime + swingOffset);
+                nextNoteTime += sixteenth;
+                currentStep = (currentStep + 1) % NUM_STEPS;
+            }
+            timerID = setTimeout(scheduler, 25);
+        }
+
+        function highlightStep(step) {
+            document.querySelectorAll('.step-btn').forEach(btn => btn.classList.remove('current-step'));
+            document.querySelectorAll(`[data-step="${step}"]`).forEach(btn => btn.classList.add('current-step'));
+        }
+
+        /**
+         * Render 8-Bit Waveform on Canvas
+         */
+        function drawWaveform(trackIdx) {
+            const canvas = document.getElementById('waveformCanvas');
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+
+            const w = rect.width;
+            const h = rect.height;
+
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, w, h);
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.12)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, h / 2);
+            ctx.lineTo(w, h / 2);
+            ctx.stroke();
+
+            const track = tracks[trackIdx];
+            if (!track || !track.rawSamples) return;
+
+            let data = track.rawSamples;
+            if (dsp.reverse) data = Float32Array.from(data).reverse();
+            if (dsp.bits < 8 || dsp.srReduce > 1) data = quantize8Bit(data, dsp.bits, dsp.srReduce);
+
+            const step = Math.ceil(data.length / w);
+            const amp = h / 2;
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            for (let i = 0; i < w; i++) {
+                let min = 1.0, max = -1.0;
+                for (let j = 0; j < step; j++) {
+                    const datum = data[(i * step) + j];
+                    if (datum === undefined) break;
+                    if (datum < min) min = datum;
+                    if (datum > max) max = datum;
+                }
+                ctx.moveTo(i, (1 + min) * amp);
+                ctx.lineTo(i, (1 + max) * amp);
+            }
+            ctx.stroke();
+
+            document.getElementById('sampleInfo').textContent = 
+                `MONO // ${dsp.bits}-BIT // ${Math.round(TARGET_SR / dsp.srReduce)}Hz // ${data.length} SMPLS`;
+        }
+
+        /**
+         * Build Sequencer UI Grid
+         */
+        function buildUI() {
+            const stepNumbers = document.getElementById('stepNumbers');
+            stepNumbers.innerHTML = '';
+            for (let s = 0; s < NUM_STEPS; s++) {
+                const el = document.createElement('div');
+                el.className = `text-center text-[10px] font-mono-tech ${s % 4 === 0 ? 'text-amber-500 font-bold' : 'text-zinc-600'}`;
+                el.textContent = (s + 1).toString().padStart(2, '0');
+                stepNumbers.appendChild(el);
+            }
+
+            const grid = document.getElementById('sequencerGrid');
+            // Remove existing track rows
+            Array.from(grid.children).slice(1).forEach(c => c.remove());
+
+            tracks.forEach((track, tIdx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-1.5';
+
+                // Track Pad / Selector
+                const padWrap = document.createElement('div');
+                padWrap.className = 'w-32 shrink-0 flex items-center gap-1';
+
+                const padBtn = document.createElement('button');
+                padBtn.className = `flex-1 text-left px-2 py-2 rounded-lg text-[10px] font-mono-tech font-bold border transition flex items-center justify-between ${selectedTrack === tIdx ? 'bg-amber-500/20 border-amber-500 text-amber-400' : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-600'}`;
+                padBtn.innerHTML = `<span>${track.name}</span><span class="w-1.5 h-1.5 rounded-full ${track.muted ? 'bg-zinc-700' : 'bg-amber-500'}"></span>`;
+                padBtn.addEventListener('click', () => {
+                    selectTrack(tIdx);
+                    triggerTrack(tIdx, audioCtx ? audioCtx.currentTime : 0);
+                });
+
+                const muteBtn = document.createElement('button');
+                muteBtn.className = `px-1.5 py-2 rounded-lg text-[9px] font-mono-tech font-bold border ${track.muted ? 'bg-red-500/20 border-red-500 text-red-400' : 'bg-zinc-950 border-zinc-800 text-zinc-500 hover:text-zinc-200'}`;
+                muteBtn.textContent = 'M';
+                muteBtn.addEventListener('click', () => {
+                    track.muted = !track.muted;
+                    buildUI();
+                });
+
+                padWrap.appendChild(padBtn);
+                padWrap.appendChild(muteBtn);
+                row.appendChild(padWrap);
+
+                // 16 Steps
+                const stepsContainer = document.createElement('div');
+                stepsContainer.className = 'flex-1 grid grid-cols-16 gap-1';
+                for (let s = 0; s < NUM_STEPS; s++) {
+                    const btn = document.createElement('button');
+                    btn.dataset.step = s;
+                    const isBeat = s % 4 === 0;
+                    const active = track.steps[s];
+                    btn.className = `step-btn h-9 rounded-md border flex items-center justify-center ${
+                        active 
+                            ? 'bg-amber-500 border-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.5)]' 
+                            : (isBeat ? 'bg-zinc-800 border-zinc-700 hover:bg-zinc-700' : 'bg-zinc-950 border-zinc-800 hover:bg-zinc-800')
+                    }`;
+                    const led = document.createElement('div');
+                    led.className = `w-2 h-2 rounded-full ${active ? 'bg-zinc-950' : 'bg-zinc-700/60'}`;
+                    btn.appendChild(led);
+
+                    btn.addEventListener('click', () => {
+                        track.steps[s] = !track.steps[s];
+                        buildUI();
+                    });
+                    stepsContainer.appendChild(btn);
+                }
+
+                row.appendChild(stepsContainer);
+                grid.appendChild(row);
+            });
+        }
+
+        function selectTrack(idx) {
+            selectedTrack = idx;
+            const t = tracks[idx];
+            document.getElementById('selectedTrackName').textContent = t.name;
+            document.getElementById('trackPitch').value = t.pitch;
+            document.getElementById('pitchVal').textContent = t.pitch.toFixed(2) + 'x';
+            document.getElementById('trackDecay').value = t.decay;
+            document.getElementById('decayVal').textContent = Math.round(t.decay * 100) + '%';
+            document.getElementById('trackVol').value = t.volume;
+            document.getElementById('volVal').textContent = Math.round(t.volume * 100) + '%';
+            drawWaveform(idx);
+            buildUI();
+        }
+
+        function updateStatus(msg) {
+            document.getElementById('statusMsg').textContent = msg;
+        }
+
+        /**
+         * Handle User Audio File Upload & Convert to MONO, 8-BIT, 22050Hz
+         */
+        async function handleAudioFile(file) {
+            if (!file) return;
+            initAudio();
+            updateStatus(`CONVERTING ${file.name.toUpperCase()} TO MONO 8-BIT 22050Hz...`);
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const decoded = await audioCtx.decodeAudioData(arrayBuffer);
+                const converted = convertToMono8Bit22050(decoded);
+
+                tracks[selectedTrack].rawSamples = converted;
+                tracks[selectedTrack].audioBuffer = createBufferFromSamples(converted);
+                drawWaveform(selectedTrack);
+                triggerTrack(selectedTrack, audioCtx.currentTime);
+                updateStatus(`LOADED: ${file.name} -> MONO / 8-BIT / 22050Hz (${converted.length} samples)`);
+            } catch (err) {
+                updateStatus('ERROR: COULD NOT DECODE AUDIO FILE');
+            }
+        }
+
+        /**
+         * Export Selected Track as a Real 8-Bit Unsigned PCM Mono 22050Hz .WAV File
+         */
+        function export8BitWav() {
+            const track = tracks[selectedTrack];
+            if (!track || !track.rawSamples) return;
+
+            let samples = track.rawSamples;
+            if (dsp.reverse) samples = Float32Array.from(samples).reverse();
+            if (dsp.bits < 8 || dsp.srReduce > 1) samples = quantize8Bit(samples, dsp.bits, dsp.srReduce);
+
+            const buffer = new ArrayBuffer(44 + samples.length);
+            const view = new DataView(buffer);
+
+            const writeStr = (offset, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+            };
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + samples.length, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);           // PCM
+            view.setUint16(22, 1, true);           // MONO
+            view.setUint32(24, TARGET_SR, true);   // 22050Hz
+            view.setUint32(28, TARGET_SR, true);   // Byte rate
+            view.setUint16(32, 1, true);           // Block align
+            view.setUint16(34, 8, true);           // 8-BIT
+            writeStr(36, 'data');
+            view.setUint32(40, samples.length, true);
+
+            for (let i = 0; i < samples.length; i++) {
+                const u8 = Math.max(0, Math.min(255, Math.round(((samples[i] + 1) / 2) * 255)));
+                view.setUint8(44 + i, u8);
+            }
+
+            const blob = new Blob([buffer], { type: 'audio/wav' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `DSP8_${track.name.replace(/\s+/g, '_')}_8BIT_22050Hz_MONO.wav`;
+            a.click();
+            URL.revokeObjectURL(url);
+            updateStatus('EXPORTED 8-BIT UNSIGNED PCM WAV FILE');
+        }
+
+        // Event Listeners
+        document.getElementById('playBtn').addEventListener('click', () => {
+            initAudio();
+            isPlaying = !isPlaying;
+            const text = document.getElementById('playText');
+            const icon = document.getElementById('playIcon');
+            if (isPlaying) {
+                currentStep = 0;
+                nextNoteTime = audioCtx.currentTime + 0.05;
+                scheduler();
+                text.textContent = 'STOP';
+                icon.innerHTML = '<path d="M6 6h12v12H6z"/>';
+            } else {
+                clearTimeout(timerID);
+                text.textContent = 'PLAY';
+                icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+                document.querySelectorAll('.step-btn').forEach(b => b.classList.remove('current-step'));
+            }
+        });
+
+        document.getElementById('bpmInput').addEventListener('input', (e) => {
+            bpm = Math.max(40, Math.min(240, parseInt(e.target.value) || 120));
+        });
+
+        document.getElementById('swingSlider').addEventListener('input', (e) => {
+            swing = parseFloat(e.target.value);
+        });
+
+        document.getElementById('randomBtn').addEventListener('click', () => {
+            tracks.forEach((t, idx) => {
+                const density = idx === 0 ? 0.3 : idx === 3 ? 0.65 : 0.22;
+                t.steps = t.steps.map(() => Math.random() < density);
+            });
+            buildUI();
+            updateStatus('GENERATED RANDOM PATTERN');
+        });
+
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            tracks.forEach(t => t.steps.fill(false));
+            buildUI();
+            updateStatus('PATTERN CLEARED');
+        });
+
+        // Track Controls
+        document.getElementById('trackPitch').addEventListener('input', (e) => {
+            tracks[selectedTrack].pitch = parseFloat(e.target.value);
+            document.getElementById('pitchVal').textContent = tracks[selectedTrack].pitch.toFixed(2) + 'x';
+        });
+        document.getElementById('trackDecay').addEventListener('input', (e) => {
+            tracks[selectedTrack].decay = parseFloat(e.target.value);
+            document.getElementById('decayVal').textContent = Math.round(tracks[selectedTrack].decay * 100) + '%';
+        });
+        document.getElementById('trackVol').addEventListener('input', (e) => {
+            tracks[selectedTrack].volume = parseFloat(e.target.value);
+            document.getElementById('volVal').textContent = Math.round(tracks[selectedTrack].volume * 100) + '%';
+        });
+
+        // DSP Controls
+        document.getElementById('bitDepthSlider').addEventListener('input', (e) => {
+            dsp.bits = parseInt(e.target.value);
+            document.getElementById('bitsVal').textContent = dsp.bits + '-bit';
+            drawWaveform(selectedTrack);
+        });
+        document.getElementById('srReduceSlider').addEventListener('input', (e) => {
+            dsp.srReduce = parseInt(e.target.value);
+            document.getElementById('srVal').textContent = (TARGET_SR / dsp.srReduce / 1000).toFixed(1) + 'kHz';
+            drawWaveform(selectedTrack);
+        });
+        document.getElementById('driveSlider').addEventListener('input', (e) => {
+            dsp.drive = parseInt(e.target.value);
+            document.getElementById('driveVal').textContent = dsp.drive + '%';
+            if (driveNode) driveNode.curve = makeDistortionCurve(dsp.drive);
+        });
+        document.getElementById('filterSlider').addEventListener('input', (e) => {
+            dsp.filterFreq = parseInt(e.target.value);
+            document.getElementById('filterVal').textContent = (dsp.filterFreq / 1000).toFixed(1) + 'kHz';
+            if (masterFilter) masterFilter.frequency.value = dsp.filterFreq;
+        });
+
+        // Toggle Buttons
+        const bindToggle = (id, key, label) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('click', () => {
+                dsp[key] = !dsp[key];
+                btn.textContent = `${label}: ${dsp[key] ? 'ON' : 'OFF'}`;
+                btn.classList.toggle('bg-amber-500', dsp[key]);
+                btn.classList.toggle('text-zinc-950', dsp[key]);
+                btn.classList.toggle('border-amber-400', dsp[key]);
+                btn.classList.toggle('bg-zinc-800', !dsp[key]);
+                btn.classList.toggle('text-zinc-400', !dsp[key]);
+                drawWaveform(selectedTrack);
+            });
+        };
+        bindToggle('reverseToggle', 'reverse', 'REV');
+        bindToggle('glitchToggle', 'stutter', 'STUTTER');
+        bindToggle('morphPitchToggle', 'pitchDrop', 'PITCH DROP');
+
+        // File Upload & Drag/Drop
+        document.getElementById('fileUpload').addEventListener('change', (e) => {
+            handleAudioFile(e.target.files[0]);
+        });
+        const dropZone = document.getElementById('dropZone');
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-amber-500'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-amber-500'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-amber-500');
+            if (e.dataTransfer.files.length) handleAudioFile(e.dataTransfer.files[0]);
+        });
+
+        document.getElementById('exportWavBtn').addEventListener('click', export8BitWav);
+
+        // Tailwind custom grid-cols-16 utility injection
+        tailwind.config = {
+            theme: {
+                extend: {
+                    gridTemplateColumns: {
+                        '16': 'repeat(16, minmax(0, 1fr))',
+                    }
+                }
+            }
+        };
+
+        window.addEventListener('resize', () => {
+            if (audioCtx) drawWaveform(selectedTrack);
+        });
+
+        // Initial Render
+        buildUI();
+    </script>
+</body>
+</html>
