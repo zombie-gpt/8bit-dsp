@@ -1,2 +1,10 @@
-# 8bit-dsp
-8 bit dsp drum sequencer
+
+## 8 BIT DSP DRUM SEQUENCER ##
+
+# by zombie #
+
+**more dsp tools coming soon**
+
+// stay tuned for more dsp //
+
+_____________________________
